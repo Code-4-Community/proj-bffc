@@ -22,6 +22,7 @@ describe('SitesService', () => {
       name: 'Jamie Chen',
       email: 'jamie@example.com',
       type: UserType.STEWARD,
+      cognitoSub: null,
       sites: [],
       stewardEvents: [],
       announcements: [],
