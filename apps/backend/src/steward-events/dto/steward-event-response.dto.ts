@@ -15,12 +15,11 @@ export class StewardEventResponseDto {
 
   @ApiProperty({ example: '10:00:00' })
   startTime: string;
-  endTime: string; 
+  endTime: string;
 
   @ApiProperty({
     description: 'Meeting/location info',
     example: 'Meet at the barn',
   })
   place: string;
-  
 }

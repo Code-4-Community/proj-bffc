@@ -9,5 +9,6 @@ import { AWSSESModule } from '../aws/ses/email.module';
   imports: [TypeOrmModule.forFeature([User]), AWSSESModule],
   controllers: [UsersController],
   providers: [UsersService],
+  exports: [UsersService],
 })
 export class UsersModule {}

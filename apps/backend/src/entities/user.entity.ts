@@ -22,6 +22,14 @@ export class User {
   @Column({ type: 'enum', enum: UserType })
   type!: UserType;
 
+  @Column({
+    name: 'cognito_sub',
+    type: 'varchar',
+    nullable: true,
+    unique: true,
+  })
+  cognitoSub: string | null;
+
   @OneToMany(() => Site, (site) => site.steward)
   sites!: Site[];
 
