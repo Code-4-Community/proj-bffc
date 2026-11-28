@@ -10,5 +10,6 @@
   "created_at": "2026-11-28T19:20:41.092Z",
   "last_reminded_at": null,
   "slack_thread_ts": "1795893641.037229",
-  "status": "open"
+  "status": "merged",
+  "resolved_at": "2026-11-28T21:36:36.096Z"
 }
