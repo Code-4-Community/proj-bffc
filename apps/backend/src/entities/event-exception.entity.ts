@@ -18,7 +18,7 @@ export class EventException {
 
   @ManyToOne(() => RecurringEvent, (event) => event.exceptions, {
     onDelete: 'CASCADE',
-    nullable: false, 
+    nullable: false,
   })
   @JoinColumn({ name: 'event_id' })
   event!: RecurringEvent;
