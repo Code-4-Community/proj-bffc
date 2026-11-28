@@ -1,15 +1,20 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { Site } from '../entities/site.entity';
+import { Address } from '../entities/address.entity';
 import { SiteResponseDto } from './dto/site-response.dto';
+import { CreateSiteDto } from './dto/create-site.dto';
 
 @Injectable()
 export class SitesService {
   private readonly s3Region: string;
   private readonly s3Bucket: string;
 
-  constructor(@InjectRepository(Site) private siteRepo: Repository<Site>) {
+  constructor(
+    @InjectRepository(Site) private siteRepo: Repository<Site>,
+    private dataSource: DataSource,
+  ) {
     this.s3Region = process.env.AWS_REGION ?? 'us-east-2';
     this.s3Bucket = process.env.AWS_MEDIA_BUCKET_NAME ?? '';
   }
@@ -32,6 +37,56 @@ export class SitesService {
     }
 
     return this.mapToDto(site);
+  }
+
+  /**
+   * Creates a site and its address
+   * The FK lives on addresses.site_id, so the site is inserted first.
+   * If either insert fails, the whole transaction is rolled back.
+   */
+  async create(dto: CreateSiteDto): Promise<SiteResponseDto> {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const site = await queryRunner.manager.save(
+        queryRunner.manager.create(Site, {
+          name: dto.name,
+          type: dto.type,
+          history: dto.history,
+          accessibility: dto.accessibility,
+          foundingDate: dto.foundingDate,
+          hoursOpen: dto.hoursOpen,
+        }),
+      );
+
+      const address = await queryRunner.manager.save(
+        queryRunner.manager.create(Address, {
+          street: dto.address.street,
+          city: dto.address.city,
+          state: dto.address.state,
+          zip: dto.address.zip,
+          location: {
+            type: 'Point',
+            // GeoJSON order is [longitude, latitude]
+            coordinates: [dto.address.longitude, dto.address.latitude],
+          },
+          site,
+        }),
+      );
+
+      await queryRunner.commitTransaction();
+
+      // Site doesn't own the relation, so attach the address for the response
+      site.address = address;
+      return this.mapToDto(site);
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      throw err;
+    } finally {
+      await queryRunner.release();
+    }
   }
 
   private mapToDto(site: Site): SiteResponseDto {

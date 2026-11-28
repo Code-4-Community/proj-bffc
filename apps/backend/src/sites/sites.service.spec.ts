@@ -4,10 +4,23 @@ import { NotFoundException } from '@nestjs/common';
 import { SitesService } from './sites.service';
 import { Site, SiteType } from '../entities/site.entity';
 import { UserType } from '../entities/user.entity';
+import { DataSource } from 'typeorm';
+import { Address } from '../entities/address.entity';
+import { CreateSiteDto } from './dto/create-site.dto';
 
 describe('SitesService', () => {
   let service: SitesService;
   let mockRepo: { findOne: jest.Mock };
+
+  let mockQueryRunner: {
+    connect: jest.Mock;
+    startTransaction: jest.Mock;
+    commitTransaction: jest.Mock;
+    rollbackTransaction: jest.Mock;
+    release: jest.Mock;
+    manager: { create: jest.Mock; save: jest.Mock };
+  };
+  let mockDataSource: { createQueryRunner: jest.Mock };
 
   const mockSite: Partial<Site> = {
     id: '123e4567-e89b-12d3-a456-426614174000',
@@ -62,10 +75,26 @@ describe('SitesService', () => {
 
     mockRepo = { findOne: jest.fn() };
 
+    mockQueryRunner = {
+      connect: jest.fn(),
+      startTransaction: jest.fn(),
+      commitTransaction: jest.fn(),
+      rollbackTransaction: jest.fn(),
+      release: jest.fn(),
+      manager: {
+        create: jest.fn((_entity, data) => ({ ...data })),
+        save: jest.fn(),
+      },
+    };
+    mockDataSource = {
+      createQueryRunner: jest.fn(() => mockQueryRunner),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SitesService,
         { provide: getRepositoryToken(Site), useValue: mockRepo },
+        { provide: DataSource, useValue: mockDataSource },
       ],
     }).compile();
 
@@ -233,6 +262,7 @@ describe('SitesService', () => {
         providers: [
           SitesService,
           { provide: getRepositoryToken(Site), useValue: mockRepo },
+          { provide: DataSource, useValue: mockDataSource },
         ],
       }).compile();
 
@@ -243,6 +273,114 @@ describe('SitesService', () => {
       const result = await serviceNoBucket.findOne(mockSite.id!);
 
       expect(result.images[0].url).toBe('sites/test/img.jpg');
+    });
+  });
+
+  describe('create', () => {
+    const createDto: CreateSiteDto = {
+      name: 'New Orchard',
+      type: SiteType.EMERGING_COALITION,
+      history: 'Started in 2026',
+      accessibility: 'Wheelchair accessible',
+      foundingDate: '2026',
+      address: {
+        street: '1 Test St',
+        city: 'Boston',
+        state: 'MA',
+        zip: '02130',
+        latitude: 42.3092,
+        longitude: -71.1097,
+      },
+    };
+
+    it('should create a site and its address and return the mapped DTO', async () => {
+      mockQueryRunner.manager.save
+        .mockImplementationOnce(async (site) => ({
+          ...site,
+          id: 'new-site-id',
+        }))
+        .mockImplementationOnce(async (addr) => ({
+          ...addr,
+          id: 'new-addr-id',
+        }));
+
+      const result = await service.create(createDto);
+
+      expect(result.id).toBe('new-site-id');
+      expect(result.name).toBe('New Orchard');
+      expect(result.type).toBe(SiteType.EMERGING_COALITION);
+      expect(result.hoursOpen).toBeNull();
+      expect(result.address).toEqual({
+        id: 'new-addr-id',
+        street: '1 Test St',
+        city: 'Boston',
+        state: 'MA',
+        zip: '02130',
+        location: { type: 'Point', coordinates: [-71.1097, 42.3092] },
+      });
+      expect(mockQueryRunner.commitTransaction).toHaveBeenCalled();
+      expect(mockQueryRunner.rollbackTransaction).not.toHaveBeenCalled();
+      expect(mockQueryRunner.release).toHaveBeenCalled();
+    });
+
+    it('should insert the site before the address and link the address to it', async () => {
+      mockQueryRunner.manager.save
+        .mockImplementationOnce(async (site) => ({
+          ...site,
+          id: 'new-site-id',
+        }))
+        .mockImplementationOnce(async (addr) => ({
+          ...addr,
+          id: 'new-addr-id',
+        }));
+
+      await service.create(createDto);
+
+      expect(mockQueryRunner.manager.create).toHaveBeenNthCalledWith(
+        1,
+        Site,
+        expect.objectContaining({ name: 'New Orchard' }),
+      );
+      expect(mockQueryRunner.manager.create).toHaveBeenNthCalledWith(
+        2,
+        Address,
+        expect.objectContaining({
+          site: expect.objectContaining({ id: 'new-site-id' }),
+        }),
+      );
+    });
+
+    it('should roll back and not insert the address when the site insert fails', async () => {
+      mockQueryRunner.manager.save.mockRejectedValueOnce(
+        new Error('site insert failed'),
+      );
+
+      await expect(service.create(createDto)).rejects.toThrow(
+        'site insert failed',
+      );
+
+      expect(mockQueryRunner.manager.save).toHaveBeenCalledTimes(1);
+      expect(mockQueryRunner.rollbackTransaction).toHaveBeenCalled();
+      expect(mockQueryRunner.commitTransaction).not.toHaveBeenCalled();
+      expect(mockQueryRunner.release).toHaveBeenCalled();
+    });
+
+    it('should roll back when the address insert fails', async () => {
+      mockQueryRunner.manager.save
+        .mockImplementationOnce(async (site) => ({
+          ...site,
+          id: 'new-site-id',
+        }))
+        .mockRejectedValueOnce(new Error('address insert failed'));
+
+      await expect(service.create(createDto)).rejects.toThrow(
+        'address insert failed',
+      );
+
+      expect(mockQueryRunner.manager.save).toHaveBeenCalledTimes(2);
+      expect(mockQueryRunner.rollbackTransaction).toHaveBeenCalled();
+      expect(mockQueryRunner.commitTransaction).not.toHaveBeenCalled();
+      expect(mockQueryRunner.release).toHaveBeenCalled();
     });
   });
 });

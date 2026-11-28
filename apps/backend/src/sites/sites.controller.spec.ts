@@ -1,13 +1,28 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
 import { SitesController } from './sites.controller';
 import { SitesService } from './sites.service';
 import { SiteType } from '../entities/site.entity';
 import { SiteResponseDto } from './dto/site-response.dto';
+import {
+  ExecutionContext,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { CreateSiteDto } from './dto/create-site.dto';
+import { Reflector } from '@nestjs/core';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { CognitoJWTGuard } from '../aws/cognito/cognito.guard';
+import { RolesGuard } from '../aws/cognito/roles.guard';
+import { ROLES_KEY } from '../aws/cognito/roles.decorator';
+import { UserType } from '../entities/user.entity';
+
+// jwks-rsa pulls in an ESM-only dependency; the 401 test never fetches keys.
+jest.mock('jwks-rsa', () => jest.fn(() => ({ getSigningKey: jest.fn() })));
 
 describe('SitesController', () => {
   let controller: SitesController;
-  let mockService: { findOne: jest.Mock };
+  let mockService: { findOne: jest.Mock; create: jest.Mock };
 
   const mockSiteResponse: SiteResponseDto = {
     id: '123e4567-e89b-12d3-a456-426614174000',
@@ -35,7 +50,7 @@ describe('SitesController', () => {
   };
 
   beforeEach(async () => {
-    mockService = { findOne: jest.fn() };
+    mockService = { findOne: jest.fn(), create: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SitesController],
@@ -72,6 +87,109 @@ describe('SitesController', () => {
       await controller.getSite(testId);
 
       expect(mockService.findOne).toHaveBeenCalledWith(testId);
+    });
+  });
+
+  describe('createSite', () => {
+    const createDto: CreateSiteDto = {
+      name: 'Test Site',
+      type: SiteType.EXISTING_COALITION,
+      history: 'Test history',
+      accessibility: 'Wheelchair accessible',
+      address: {
+        street: '123 Main St',
+        city: 'Boston',
+        state: 'MA',
+        zip: '02130',
+        latitude: 42.3,
+        longitude: -71.1,
+      },
+    };
+
+    it('should call the service with the DTO and return the created site', async () => {
+      mockService.create.mockResolvedValue(mockSiteResponse);
+
+      const result = await controller.createSite(createDto);
+
+      expect(mockService.create).toHaveBeenCalledWith(createDto);
+      expect(result).toEqual(mockSiteResponse);
+    });
+
+    it('should propagate errors from the service', async () => {
+      mockService.create.mockRejectedValue(new Error('insert failed'));
+
+      await expect(controller.createSite(createDto)).rejects.toThrow(
+        'insert failed',
+      );
+    });
+  });
+
+  describe('createSite authorization', () => {
+    const originalAuthDisabled = process.env.AUTH_DISABLED;
+
+    // Points the guards at the real createSite handler, so these tests
+    // read the actual @Roles metadata on the route.
+    function contextFor(request: object): ExecutionContext {
+      return {
+        getHandler: () => SitesController.prototype.createSite,
+        getClass: () => SitesController,
+        switchToHttp: () => ({ getRequest: () => request }),
+      } as unknown as ExecutionContext;
+    }
+
+    beforeEach(() => {
+      // RolesGuard skips its check when auth is disabled
+      delete process.env.AUTH_DISABLED;
+    });
+
+    afterEach(() => {
+      if (originalAuthDisabled === undefined) {
+        delete process.env.AUTH_DISABLED;
+      } else {
+        process.env.AUTH_DISABLED = originalAuthDisabled;
+      }
+    });
+
+    it('should be restricted to admins with RolesGuard', () => {
+      const handler = SitesController.prototype.createSite;
+
+      expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([UserType.ADMIN]);
+      expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(
+        RolesGuard,
+      );
+    });
+
+    it('returns 401 for a request without a bearer token', async () => {
+      const guard = new CognitoJWTGuard(new Reflector());
+
+      await expect(
+        guard.canActivate(contextFor({ headers: {} })),
+      ).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('returns 403 for a steward', () => {
+      const guard = new RolesGuard(new Reflector());
+      const request = { user: { 'cognito:groups': ['stewards'] } };
+
+      expect(() => guard.canActivate(contextFor(request))).toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('returns 403 for a user with no groups', () => {
+      const guard = new RolesGuard(new Reflector());
+      const request = { user: { sub: 'sub-1' } };
+
+      expect(() => guard.canActivate(contextFor(request))).toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('allows an admin', () => {
+      const guard = new RolesGuard(new Reflector());
+      const request = { user: { 'cognito:groups': ['admins'] } };
+
+      expect(guard.canActivate(contextFor(request))).toBe(true);
     });
   });
 });
