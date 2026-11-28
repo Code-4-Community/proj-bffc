@@ -93,9 +93,9 @@ export class PlantsService {
   }
 
   /**
-   * Admins may link any site. Stewards may only link sites whose steward's
-   * email matches their Cognito username (createUser uses the email as the
-   * username). When auth is disabled there is no caller, so no check runs.
+   * Admins may link any site. Stewards may only link sites they steward, matched
+   * by comparing the site steward's cognitoSub to the token's sub. When auth is
+   * disabled there is no caller, so no check runs.
    */
   private assertCanLinkSites(
     caller: AccessTokenPayload | null,
@@ -108,9 +108,8 @@ export class PlantsService {
     if (groups.includes(COGNITO_GROUPS[UserType.ADMIN])) {
       return;
     }
-    const email = caller.username?.trim().toLowerCase();
     const notOwned = sites.filter(
-      (site) => !email || site.steward?.email?.toLowerCase() !== email,
+      (site) => !caller.sub || site.steward?.cognitoSub !== caller.sub,
     );
     if (notOwned.length) {
       throw new ForbiddenException(

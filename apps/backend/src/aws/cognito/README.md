@@ -110,6 +110,17 @@ export class HealthController {
 
 ### `CognitoService.getUser()`
 
+### Identifying the caller: use `sub`, not `username`
+
+The pool uses email as the sign-in identifier, so each account's Cognito **username is a generated UUID**, not the email. That UUID is what appears in the access token's `username` claim, and access tokens don't include an `email` claim at all. Comparing `caller.username` to an email will never match.
+
+To connect a request to a database user, use the token's `sub`, which is stored on `User.cognitoSub`:
+
+- **Starting from a token**, call `usersService.resolveCaller(caller)`. It returns the matching `User`, or `null` when auth is disabled, there is no caller, or no user has that sub.
+- **When you already have users loaded** (for example, a site's steward), compare `user.cognitoSub === caller.sub` directly.
+
+`CognitoService.createUser` returns the new account's `sub`. Pass it to `UsersService.create` so the user row is linked from the start. Existing users were linked by the one-time `yarn backfill:cognito-sub` script.
+
 Inject `CognitoService` to extract the same `AccessTokenPayload` decoded token payload the guard attached to `request.user`:
 
 ```typescript
