@@ -12,12 +12,12 @@ Stewards publish announcements (upcoming events, workdays, what is ripe, etc.). 
 
 Each element:
 
-| Field     | Notes                                      |
-| --------- | ------------------------------------------ |
-| `id`      | Announcement UUID                          |
-| `content` | Body text (`info` column)                  |
-| `date`    | Date published (`YYYY-MM-DD`)              |
-| `author`  | Posting steward `{ id, name }` (no email)  |
+| Field     | Notes                                     |
+| --------- | ----------------------------------------- |
+| `id`      | Announcement UUID                         |
+| `content` | Body text (`info` column)                 |
+| `date`    | Date published (`YYYY-MM-DD`)             |
+| `author`  | Posting steward `{ id, name }` (no email) |
 
 Pruning old announcements is out of scope for this endpoint (later priority).
 

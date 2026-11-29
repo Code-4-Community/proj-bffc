@@ -1,20 +1,79 @@
-import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Request } from 'express';
 
 import { Public } from '../aws/cognito/cognito.decorator';
+import { CognitoService } from '../aws/cognito/cognito.service';
+import { Roles } from '../aws/cognito/roles.decorator';
+import { RolesGuard } from '../aws/cognito/roles.guard';
+import { UserType } from '../entities/user.entity';
 import { AnnouncementsService } from './announcements.service';
 import { AnnouncementResponseDto } from './dto/announcement-response.dto';
+import { CreateAnnouncementDto } from './dto/create-announcement.dto';
+import { CreatedAnnouncementResponseDto } from './dto/created-announcement-response.dto';
 
 @ApiTags('Announcements')
 @Controller('announcement')
 export class AnnouncementsController {
-  constructor(private readonly announcementsService: AnnouncementsService) {}
+  constructor(
+    private readonly announcementsService: AnnouncementsService,
+    private readonly cognitoService: CognitoService,
+  ) {}
+
+  /**
+   * Steward or admin: publish an announcement to a site page.
+   */
+  @Post()
+  @Roles(UserType.ADMIN, UserType.STEWARD)
+  @UseGuards(RolesGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Publish an announcement',
+    description:
+      'Steward or admin only. Posts an announcement to a site, dated today ' +
+      'and authored by the caller. Stewards may only post to their own site; ' +
+      'admins may post to any site.',
+  })
+  @ApiCreatedResponse({ type: CreatedAnnouncementResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Missing, empty, or too-long body, or a malformed site ID',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token' })
+  @ApiForbiddenResponse({
+    description:
+      'Caller is not a steward or admin, has no linked user account, ' +
+      'or is a steward posting to a site they do not steward',
+  })
+  @ApiNotFoundResponse({ description: 'Site not found' })
+  createAnnouncement(
+    @Body() body: CreateAnnouncementDto,
+    @Req() req: Request,
+  ): Promise<CreatedAnnouncementResponseDto> {
+    return this.announcementsService.create(
+      body,
+      this.cognitoService.getUser(req),
+    );
+  }
 
   /**
    * Public site-page list of steward announcements for one site.
