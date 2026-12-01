@@ -6,23 +6,29 @@ import {
   NotFoundException,
   PayloadTooLargeException,
 } from '@nestjs/common';
-import { ILike } from 'typeorm';
 import { MediaService } from './media.service';
 import { Site } from '../entities/site.entity';
 import { Image } from '../entities/image.entity';
 import { Video } from '../entities/video.entity';
 import { User } from '../entities/user.entity';
 import { AWSS3Service } from '../aws/s3/aws-s3.service';
+import { UsersService } from '../users/users.service';
 import { S3Buckets } from '../aws/s3/types/s3Buckets';
-import { AccessTokenPayload } from '../aws/cognito/cognito.types';
 import { UploadedMediaFile } from './media.constants';
+import {
+  ADMIN_SUB,
+  makeAdminCaller,
+  makeCaller,
+  OTHER_STEWARD_SUB,
+  STEWARD_SUB,
+} from '../testing/token.fixtures';
 
 describe('MediaService uploads', () => {
   let service: MediaService;
   let siteRepo: { findOne: jest.Mock };
   let imageRepo: { create: jest.Mock; save: jest.Mock };
   let videoRepo: { create: jest.Mock; save: jest.Mock };
-  let userRepo: { findOne: jest.Mock };
+  let usersService: { resolveCaller: jest.Mock };
   let s3: { putObject: jest.Mock; deleteObject: jest.Mock };
 
   const siteId = '11111111-1111-4111-8111-111111111111';
@@ -31,25 +37,15 @@ describe('MediaService uploads', () => {
   const uploadedUrl =
     'https://test-bucket.s3.us-east-2.amazonaws.com/photo-1.jpg';
 
-  const makeSite = (id: string, stewardEmail: string): Site =>
+  const makeSite = (id: string, stewardSub: string | null): Site =>
     ({
       id,
       name: 'Egleston',
-      steward: { email: stewardEmail } as User,
+      steward: { cognitoSub: stewardSub } as User,
     } as Site);
 
-  const token = (groups: string[], username?: string): AccessTokenPayload => ({
-    sub: 'sub-1',
-    username,
-    'cognito:groups': groups,
-    iss: 'issuer',
-    token_use: 'access',
-    client_id: 'client',
-    exp: 0,
-    iat: 0,
-  });
-  const admin = token(['admins'], 'admin@bffc.org');
-  const steward = token(['stewards'], 'Steward@Example.com');
+  const admin = makeAdminCaller();
+  const steward = makeCaller();
 
   const imageFile = (
     overrides: Partial<UploadedMediaFile> = {},
@@ -84,8 +80,12 @@ describe('MediaService uploads', () => {
       create: jest.fn((row) => row),
       save: jest.fn().mockResolvedValue({ id: recordId }),
     };
-    userRepo = {
-      findOne: jest.fn().mockResolvedValue({ id: 'u-1', name: 'Jamie' }),
+    usersService = {
+      resolveCaller: jest.fn().mockResolvedValue({
+        id: 'u-1',
+        name: 'Jamie',
+        cognitoSub: STEWARD_SUB,
+      }),
     };
     s3 = {
       putObject: jest.fn().mockResolvedValue({
@@ -101,7 +101,7 @@ describe('MediaService uploads', () => {
         { provide: getRepositoryToken(Site), useValue: siteRepo },
         { provide: getRepositoryToken(Image), useValue: imageRepo },
         { provide: getRepositoryToken(Video), useValue: videoRepo },
-        { provide: getRepositoryToken(User), useValue: userRepo },
+        { provide: UsersService, useValue: usersService },
         { provide: AWSS3Service, useValue: s3 },
       ],
     }).compile();
@@ -110,7 +110,7 @@ describe('MediaService uploads', () => {
   });
 
   it('uploads a valid image, stores the S3 key, and returns id, siteId, and url', async () => {
-    siteRepo.findOne.mockResolvedValue(makeSite(siteId, 'steward@example.com'));
+    siteRepo.findOne.mockResolvedValue(makeSite(siteId, STEWARD_SUB));
 
     const result = await service.uploadImage(imageFile(), siteId, steward);
 
@@ -120,9 +120,7 @@ describe('MediaService uploads', () => {
       mimeType: 'image/jpeg',
       bucket: S3Buckets.MEDIA,
     });
-    expect(userRepo.findOne).toHaveBeenCalledWith({
-      where: { email: ILike('Steward@Example.com') },
-    });
+    expect(usersService.resolveCaller).toHaveBeenCalledWith(steward);
     expect(imageRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({ s3Key: 'photo-1.jpg' }),
     );
@@ -130,7 +128,7 @@ describe('MediaService uploads', () => {
   });
 
   it('uploads a valid video including .mov', async () => {
-    siteRepo.findOne.mockResolvedValue(makeSite(siteId, 'steward@example.com'));
+    siteRepo.findOne.mockResolvedValue(makeSite(siteId, ADMIN_SUB));
 
     const result = await service.uploadVideo(
       videoFile({
@@ -184,7 +182,7 @@ describe('MediaService uploads', () => {
 
   it("throws ForbiddenException when a steward uploads to another steward's site", async () => {
     siteRepo.findOne.mockResolvedValue(
-      makeSite(otherSiteId, 'someone-else@example.com'),
+      makeSite(otherSiteId, OTHER_STEWARD_SUB),
     );
 
     await expect(
@@ -195,7 +193,7 @@ describe('MediaService uploads', () => {
 
   it('lets an admin upload to any site', async () => {
     siteRepo.findOne.mockResolvedValue(
-      makeSite(otherSiteId, 'someone-else@example.com'),
+      makeSite(otherSiteId, OTHER_STEWARD_SUB),
     );
 
     await expect(
@@ -203,8 +201,18 @@ describe('MediaService uploads', () => {
     ).resolves.toMatchObject({ siteId: otherSiteId });
   });
 
+  it('does not upload to S3 if resolving the uploader fails', async () => {
+    siteRepo.findOne.mockResolvedValue(makeSite(siteId, STEWARD_SUB));
+    usersService.resolveCaller.mockRejectedValue(new Error('db down'));
+
+    await expect(
+      service.uploadImage(imageFile(), siteId, steward),
+    ).rejects.toThrow('db down');
+    expect(s3.putObject).not.toHaveBeenCalled();
+  });
+
   it('deletes the S3 object when the database insert fails', async () => {
-    siteRepo.findOne.mockResolvedValue(makeSite(siteId, 'steward@example.com'));
+    siteRepo.findOne.mockResolvedValue(makeSite(siteId, STEWARD_SUB));
     imageRepo.save.mockRejectedValue(new Error('insert failed'));
 
     await expect(

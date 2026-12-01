@@ -7,10 +7,10 @@ import { MediaService } from './media.service';
 import { Site } from '../entities/site.entity';
 import { Image } from '../entities/image.entity';
 import { Video } from '../entities/video.entity';
-import { User } from '../entities/user.entity';
+import { UsersModule } from '../users/users.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Site, Image, Video, User])],
+  imports: [TypeOrmModule.forFeature([Site, Image, Video]), UsersModule],
   controllers: [MediaController, ImageController, VideoController],
   providers: [MediaService],
   exports: [MediaService],

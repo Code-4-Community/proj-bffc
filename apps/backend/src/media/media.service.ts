@@ -7,11 +7,12 @@ import {
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { Site } from '../entities/site.entity';
 import { Image } from '../entities/image.entity';
 import { Video } from '../entities/video.entity';
-import { User, UserType } from '../entities/user.entity';
+import { UserType } from '../entities/user.entity';
+import { UsersService } from '../users/users.service';
 import {
   AccessTokenPayload,
   COGNITO_GROUPS,
@@ -42,7 +43,7 @@ export class MediaService {
     @InjectRepository(Site) private siteRepo: Repository<Site>,
     @InjectRepository(Image) private imageRepo: Repository<Image>,
     @InjectRepository(Video) private videoRepo: Repository<Video>,
-    @InjectRepository(User) private userRepo: Repository<User>,
+    private usersService: UsersService,
     private s3: AWSS3Service,
   ) {
     this.s3Region = process.env.AWS_REGION ?? 'us-east-2';
@@ -120,6 +121,9 @@ export class MediaService {
     }
     this.assertCanUploadToSite(caller, site);
 
+    // Resolve the uploader before S3 so a DB failure cannot orphan an object.
+    const uploadedBy = await this.usersService.resolveCaller(caller);
+
     const uploaded = await this.s3.putObject({
       fileBuffer: file.buffer,
       fileName: this.sanitizeFileName(file.originalname),
@@ -127,7 +131,6 @@ export class MediaService {
       bucket: S3Buckets.MEDIA,
     });
 
-    const uploadedBy = await this.resolveUploader(caller);
     const repo = kind === 'image' ? this.imageRepo : this.videoRepo;
 
     try {
@@ -185,9 +188,9 @@ export class MediaService {
   }
 
   /**
-   * Admins may upload to any site. Stewards may only upload to a site whose
-   * steward email matches their Cognito username. When auth is disabled there
-   * is no caller, so no check runs.
+   * Admins may upload to any site. Stewards may only upload to a site they
+   * steward, matched by comparing the site steward's cognitoSub to the token's
+   * sub. When auth is disabled there is no caller, so no check runs.
    */
   private assertCanUploadToSite(
     caller: AccessTokenPayload | null,
@@ -200,22 +203,11 @@ export class MediaService {
     if (groups.includes(COGNITO_GROUPS[UserType.ADMIN])) {
       return;
     }
-    const email = caller.username?.trim().toLowerCase();
-    if (!email || site.steward?.email?.toLowerCase() !== email) {
+    if (!caller.sub || site.steward?.cognitoSub !== caller.sub) {
       throw new ForbiddenException(
         'Stewards can only upload media to their own site',
       );
     }
-  }
-
-  private async resolveUploader(
-    caller: AccessTokenPayload | null,
-  ): Promise<User | null> {
-    const email = caller?.username?.trim();
-    if (!email) {
-      return null;
-    }
-    return this.userRepo.findOne({ where: { email: ILike(email) } });
   }
 
   private sanitizeFileName(name: string): string {
