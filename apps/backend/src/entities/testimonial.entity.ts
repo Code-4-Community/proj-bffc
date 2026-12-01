@@ -30,4 +30,7 @@ export class Testimonial {
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
+
+  @Column({ nullable: true })
+  stewardImageS3Key?: string;
 }

@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "license": "MIT",
   "scripts": {
+    "backfill:cognito-sub": "ts-node -r tsconfig-paths/register --project apps/backend/tsconfig.app.json apps/backend/src/scripts/backfill-cognito-sub.ts",
     "format:check": "prettier --no-error-on-unmatched-pattern --check apps/{frontend,backend}/src/**/*.{js,ts,tsx}",
     "format": "prettier --no-error-on-unmatched-pattern --write apps/{frontend,backend}/src/**/*.{js,ts,tsx}",
     "lint:check": "eslint \"apps/frontend/src/**/*.{ts,tsx}\" && eslint \"apps/backend/src/**/*.{ts,tsx}\"",
@@ -70,6 +71,7 @@
     "@nx/vite": "22.7.5",
     "@nx/webpack": "23.0.0",
     "@testing-library/react": "^15.0.7",
+    "@types/express": "^5.0.6",
     "@types/geojson": "^7946.0.16",
     "@types/jest": "^30.0.0",
     "@types/jsonwebtoken": "^9.0.10",

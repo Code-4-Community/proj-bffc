@@ -22,9 +22,8 @@ export class SitesService {
         'address',
         'images',
         'videos',
-        'plantInventory',
+        'plants',
         'partnerOrgs',
-        'volunteerOpportunities',
       ],
     });
 
@@ -42,6 +41,8 @@ export class SitesService {
       type: site.type,
       history: site.history,
       accessibility: site.accessibility,
+      foundingDate: site.foundingDate ?? null,
+      hoursOpen: site.hoursOpen ?? null,
       address: site.address
         ? {
             id: site.address.id,
@@ -72,7 +73,7 @@ export class SitesService {
         id: vid.id,
         url: this.buildS3Url(vid.s3Key),
       })),
-      plantInventory: (site.plantInventory ?? []).map((plant) => ({
+      plantInventory: (site.plants ?? []).map((plant) => ({
         id: plant.id,
         plantName: plant.plantName,
       })),
@@ -80,13 +81,6 @@ export class SitesService {
         id: org.id,
         name: org.name,
       })),
-      volunteerOpportunities: (site.volunteerOpportunities ?? []).map(
-        (opp) => ({
-          id: opp.id,
-          name: opp.name,
-          date: opp.date,
-        }),
-      ),
     };
   }
 

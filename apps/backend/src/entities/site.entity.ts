@@ -6,17 +6,18 @@ import {
   JoinColumn,
   OneToMany,
   OneToOne,
+  ManyToMany,
 } from 'typeorm';
 import { User } from './user.entity';
 import { AdminEvent } from './admin-event.entity';
 import { StewardEvent } from './steward-event.entity';
-import { PlantInventory } from './plant-inventory.entity';
+import { RecurringEvent } from './recurring-event.entity';
+import { Plant } from './plant.entity';
 import { Image } from './image.entity';
 import { Video } from './video.entity';
 import { Testimonial } from './testimonial.entity';
 import { Announcement } from './announcement.entity';
 import { PartnerOrg } from './partner-org.entity';
-import { VolunteerOpportunity } from './volunteer-opportunity.entity';
 import { Address } from './address.entity';
 
 export enum SiteType {
@@ -47,6 +48,12 @@ export class Site {
   @Column()
   accessibility!: string;
 
+  @Column({ nullable: true })
+  foundingDate?: string;
+
+  @Column({ nullable: true })
+  hoursOpen?: string;
+
   @Column({ type: 'enum', enum: SiteType })
   type!: SiteType;
 
@@ -56,8 +63,11 @@ export class Site {
   @OneToMany(() => StewardEvent, (event) => event.site)
   stewardEvents!: StewardEvent[];
 
-  @OneToMany(() => PlantInventory, (plant) => plant.site)
-  plantInventory!: PlantInventory[];
+  @OneToMany(() => RecurringEvent, (event) => event.site)
+  recurringEvents!: RecurringEvent[];
+
+  @ManyToMany(() => Plant, (plant) => plant.hostSites, { onDelete: 'CASCADE' })
+  plants!: Plant[];
 
   @OneToMany(() => Image, (image) => image.site)
   images!: Image[];
@@ -71,9 +81,6 @@ export class Site {
   @OneToMany(() => Announcement, (announcement) => announcement.site)
   announcements!: Announcement[];
 
-  @OneToMany(() => PartnerOrg, (org) => org.site)
+  @ManyToMany(() => PartnerOrg, (org) => org.sites, { onDelete: 'CASCADE' })
   partnerOrgs!: PartnerOrg[];
-
-  @OneToMany(() => VolunteerOpportunity, (opp) => opp.site)
-  volunteerOpportunities!: VolunteerOpportunity[];
 }
