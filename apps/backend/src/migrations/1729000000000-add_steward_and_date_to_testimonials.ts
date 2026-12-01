@@ -11,7 +11,7 @@ export class AddStewardAndDateToTestimonials1729000000000
       `ALTER TABLE "testimonials" ADD "created_at" TIMESTAMP NOT NULL DEFAULT now()`,
     );
     await queryRunner.query(
-      `ALTER TABLE "testimonials" ADD CONSTRAINT "FK_testimonials_steward_id" FOREIGN KEY ("steward_id") REFERENCES "users"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`,
+      `ALTER TABLE "testimonials" ADD CONSTRAINT "FK_testimonials_steward_id" FOREIGN KEY ("steward_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE NO ACTION`,
     );
   }
 
