@@ -6,7 +6,24 @@ import { PlantsService } from './plants.service';
 import { Plant } from '../entities/plant.entity';
 import { Site, SiteType } from '../entities/site.entity';
 import { User } from '../entities/user.entity';
-import { AccessTokenPayload } from '../aws/cognito/cognito.types';
+import {
+  makeCaller,
+  makeAdminCaller,
+  STEWARD_SUB,
+  OTHER_STEWARD_SUB,
+} from '../testing/token.fixtures';
+
+const makeSite = (id: string, name: string, stewardSub: string | null): Site =>
+  ({
+    id,
+    name,
+    type: SiteType.EXISTING_COALITION,
+    steward: { cognitoSub: stewardSub } as User,
+  } as Site);
+
+// Realistic tokens: UUID username, no email claim
+const admin = makeAdminCaller();
+const steward = makeCaller(); // sub = STEWARD_SUB
 
 describe('PlantsService', () => {
   let service: PlantsService;
@@ -195,34 +212,10 @@ describe('PlantsService', () => {
     const siteA = '11111111-1111-4111-8111-111111111111';
     const siteB = '22222222-2222-4222-8222-222222222222';
 
-    const makeSite = (id: string, name: string, stewardEmail: string): Site =>
-      ({
-        id,
-        name,
-        type: SiteType.EXISTING_COALITION,
-        steward: { email: stewardEmail } as User,
-      } as Site);
-
-    const token = (
-      groups: string[],
-      username?: string,
-    ): AccessTokenPayload => ({
-      sub: 'sub-1',
-      username,
-      'cognito:groups': groups,
-      iss: 'issuer',
-      token_use: 'access',
-      client_id: 'client',
-      exp: 0,
-      iat: 0,
-    });
-    const admin = token(['admins'], 'admin@bffc.org');
-    const steward = token(['stewards'], 'Steward@Example.com');
-
     it('creates a plant linked to multiple sites inside a transaction', async () => {
       mockManager.find.mockResolvedValue([
-        makeSite(siteA, 'Egleston Orchard', 'steward@example.com'),
-        makeSite(siteB, 'Roxbury Commons', 'steward@example.com'),
+        makeSite(siteA, 'Egleston Orchard', STEWARD_SUB),
+        makeSite(siteB, 'Roxbury Commons', STEWARD_SUB),
       ]);
 
       const result = await service.create(
@@ -313,7 +306,7 @@ describe('PlantsService', () => {
 
     it('throws NotFoundException naming a site ID that does not exist', async () => {
       mockManager.find.mockResolvedValue([
-        makeSite(siteA, 'Egleston Orchard', 'steward@example.com'),
+        makeSite(siteA, 'Egleston Orchard', STEWARD_SUB),
       ]);
 
       await expect(
@@ -324,8 +317,8 @@ describe('PlantsService', () => {
 
     it("throws ForbiddenException when a steward links another steward's site", async () => {
       mockManager.find.mockResolvedValue([
-        makeSite(siteA, 'Mine', 'steward@example.com'),
-        makeSite(siteB, 'Not mine', 'someone-else@example.com'),
+        makeSite(siteA, 'Mine', STEWARD_SUB),
+        makeSite(siteB, 'Not mine', OTHER_STEWARD_SUB),
       ]);
 
       await expect(
@@ -338,9 +331,18 @@ describe('PlantsService', () => {
       expect(mockManager.save).not.toHaveBeenCalled();
     });
 
+    it('throws ForbiddenException when the site steward has no cognitoSub yet', async () => {
+      mockManager.find.mockResolvedValue([makeSite(siteA, 'Unlinked', null)]);
+
+      await expect(
+        service.create({ name: 'Paw Paw', siteIds: [siteA] }, steward),
+      ).rejects.toThrow(ForbiddenException);
+      expect(mockManager.save).not.toHaveBeenCalled();
+    });
+
     it('lets an admin link any site', async () => {
       mockManager.find.mockResolvedValue([
-        makeSite(siteA, 'Egleston', 'someone-else@example.com'),
+        makeSite(siteA, 'Egleston', OTHER_STEWARD_SUB),
       ]);
 
       const result = await service.create(
@@ -355,7 +357,7 @@ describe('PlantsService', () => {
 
     it('skips the ownership check when auth is disabled (no caller)', async () => {
       mockManager.find.mockResolvedValue([
-        makeSite(siteA, 'Egleston', 'someone-else@example.com'),
+        makeSite(siteA, 'Egleston', OTHER_STEWARD_SUB),
       ]);
 
       await expect(

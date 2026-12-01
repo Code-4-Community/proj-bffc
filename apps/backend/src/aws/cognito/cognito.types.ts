@@ -12,7 +12,7 @@ export interface CognitoConfig {
 // Cognito access token: https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html
 export interface AccessTokenPayload {
   sub: string; // Subject (unique identifier for the user)
-  username?: string; // Cognito username. CognitoService.createUser sets it to the lowercased email.
+  username?: string; // The email passed to AdminCreateUser, not the username in tokens (a generated UUID).
   'cognito:groups'?: string[]; // Groups (ex: ['admin', 'user'])
   iss: string; // Issuer (ex: https://cognito-idp.<Region>.amazonaws.com/<your user pool ID>)
   token_use: 'access'; // Token use (ID or access token from Cognito)
@@ -32,7 +32,7 @@ export const COGNITO_GROUPS: Record<CognitoRole, string> = {
 
 // What createUser returns for the account it created.
 export interface CognitoUserResult {
-  username: string; // Cognito username (the lowercased email)
+  username: string; // Cognito username: generated UUID, not the email
   sub?: string; // Cognito subject (unique id), when Cognito returns one
   email: string;
   role: CognitoRole;
