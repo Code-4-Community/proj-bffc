@@ -23,6 +23,7 @@ describe('TestimonyService', () => {
         name: 'Jane Doe',
         email: 'jane@example.com',
         type: UserType.STEWARD,
+        cognitoSub: null,
         sites: [],
         stewardEvents: [],
         announcements: [],
