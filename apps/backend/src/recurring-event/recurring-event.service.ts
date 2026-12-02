@@ -177,6 +177,7 @@ function normalizeTime(value: string | Date): string {
     )}`;
   }
   const asString = String(value);
-  const match = asString.match(/(\d{2}:\d{2}:\d{2})/);
-  return match ? match[1] : asString.slice(0, 8);
+  // HH:MM (accepted on create, echoed back before the DB round-trip) -> HH:MM:SS
+  const match = asString.match(/(\d{2}:\d{2})(:\d{2})?/);
+  return match ? `${match[1]}${match[2] ?? ':00'}` : asString.slice(0, 8);
 }
