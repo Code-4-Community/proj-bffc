@@ -10,11 +10,12 @@ import {
   ValidationOptions,
 } from 'class-validator';
 
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+export const DATE_PATTERN = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const LUMA_HOSTS = ['lu.ma', 'luma.com'];
 
 // HH:MM -> HH:MM:SS so times compare correctly as strings
-function toSeconds(time: string): string {
+export function toSeconds(time: string): string {
   return time.length === 5 ? `${time}:00` : time;
 }
 
@@ -49,7 +50,7 @@ function IsLumaLink(options?: ValidationOptions) {
 }
 
 /** The decorated time must be later than the sibling `startTime`. */
-function IsAfterStartTime(options?: ValidationOptions) {
+export function IsAfterStartTime(options?: ValidationOptions) {
   return (object: object, propertyName: string) =>
     registerDecorator({
       name: 'isAfterStartTime',
@@ -104,7 +105,7 @@ export class CreateAdminEventDto {
     description: 'Calendar date (YYYY-MM-DD)',
     example: '2026-10-25',
   })
-  @Matches(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, {
+  @Matches(DATE_PATTERN, {
     message: 'date must be in YYYY-MM-DD format',
   })
   date!: string;

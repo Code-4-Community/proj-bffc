@@ -1,7 +1,86 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Allow } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  registerDecorator,
+  ValidationArguments,
+  ValidationOptions,
+} from 'class-validator';
 
 import { RecurrenceFrequency } from '../../entities/recurring-event.entity';
+import {
+  DATE_PATTERN,
+  IsAfterStartTime,
+  TIME_PATTERN,
+} from '../../events/dto/create-admin-event.dto';
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+// Server-local today as YYYY-MM-DD, so it compares correctly as a string
+function today(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(
+    now.getDate(),
+  )}`;
+}
+
+/** The decorated date (YYYY-MM-DD) must be today or later. */
+function IsNotPastDate(options?: ValidationOptions) {
+  return (object: object, propertyName: string) =>
+    registerDecorator({
+      name: 'isNotPastDate',
+      target: object.constructor,
+      propertyName,
+      options: {
+        message: `${propertyName} must not be in the past`,
+        ...options,
+      },
+      validator: {
+        validate(value: unknown): boolean {
+          if (typeof value !== 'string' || !DATE_PATTERN.test(value)) {
+            // Format errors are reported by @Matches instead.
+            return true;
+          }
+          return value >= today();
+        },
+      },
+    });
+}
+
+/** The decorated date must be on or after the sibling `startDate`. */
+function IsOnOrAfterStartDate(options?: ValidationOptions) {
+  return (object: object, propertyName: string) =>
+    registerDecorator({
+      name: 'isOnOrAfterStartDate',
+      target: object.constructor,
+      propertyName,
+      options: {
+        message: `${propertyName} must be on or after startDate`,
+        ...options,
+      },
+      validator: {
+        validate(value: unknown, args: ValidationArguments): boolean {
+          const start = (args.object as { startDate?: unknown }).startDate;
+          if (
+            typeof value !== 'string' ||
+            typeof start !== 'string' ||
+            !DATE_PATTERN.test(value) ||
+            !DATE_PATTERN.test(start)
+          ) {
+            // Format errors are reported by @Matches instead.
+            return true;
+          }
+          return value >= start;
+        },
+      },
+    });
+}
 
 /**
  * Request body for `POST /recurringEvent`.
@@ -9,47 +88,54 @@ import { RecurrenceFrequency } from '../../entities/recurring-event.entity';
  * The recurrence rule is `frequency` + `endDate`, matching the current
  * `recurring_events` columns. Interval, days of week and occurrence count are
  * not stored yet.
- *
- * TODO(validation stage): replace `@Allow()` with real validators. `@Allow()`
- * only keeps each field from being stripped by the global
- * `ValidationPipe({ whitelist: true })`; it does not validate anything.
  */
 export class CreateRecurringEventDto {
   @ApiProperty({ format: 'uuid', description: 'Site the event belongs to' })
-  @Allow()
+  @IsUUID('all', { message: 'site_id must be a UUID' })
   site_id!: string;
 
   @ApiProperty({ description: 'Event title' })
-  @Allow()
+  @IsString({ message: 'name must be a string' })
+  @IsNotEmpty({ message: 'name should not be empty' })
   name!: string;
 
   @ApiProperty()
-  @Allow()
+  @IsString({ message: 'description must be a string' })
+  @IsNotEmpty({ message: 'description should not be empty' })
   description!: string;
 
   @ApiProperty({ description: 'Where the event happens' })
-  @Allow()
+  @IsString({ message: 'place must be a string' })
+  @IsNotEmpty({ message: 'place should not be empty' })
   place!: string;
 
   @ApiProperty({
     description: 'Date of the first occurrence (YYYY-MM-DD)',
     example: '2026-12-05',
   })
-  @Allow()
+  @Matches(DATE_PATTERN, {
+    message: 'startDate must be in YYYY-MM-DD format',
+  })
   startDate!: string;
 
   @ApiProperty({
     description: 'Start time of each occurrence (HH:MM or HH:MM:SS)',
     example: '09:00:00',
   })
-  @Allow()
+  @Matches(TIME_PATTERN, {
+    message: 'startTime must be in HH:MM or HH:MM:SS format',
+  })
   startTime!: string;
 
   @ApiProperty({
-    description: 'End time of each occurrence (HH:MM or HH:MM:SS)',
+    description:
+      'End time of each occurrence (HH:MM or HH:MM:SS), after startTime',
     example: '12:00:00',
   })
-  @Allow()
+  @Matches(TIME_PATTERN, {
+    message: 'endTime must be in HH:MM or HH:MM:SS format',
+  })
+  @IsAfterStartTime()
   endTime!: string;
 
   @ApiProperty({
@@ -57,17 +143,27 @@ export class CreateRecurringEventDto {
     enum: RecurrenceFrequency,
     example: RecurrenceFrequency.WEEKLY,
   })
-  @Allow()
+  @IsEnum(RecurrenceFrequency, {
+    message: `frequency must be one of: ${Object.values(
+      RecurrenceFrequency,
+    ).join(', ')}`,
+  })
   frequency!: RecurrenceFrequency;
 
   @ApiProperty({
-    description: 'Last date the series can occur on (YYYY-MM-DD)',
+    description:
+      'Last date the series can occur on (YYYY-MM-DD). Not in the past, and on or after startDate.',
     example: '2027-05-29',
   })
-  @Allow()
+  @Matches(DATE_PATTERN, {
+    message: 'endDate must be in YYYY-MM-DD format',
+  })
+  @IsNotPastDate()
+  @IsOnOrAfterStartDate()
   endDate!: string;
 
   @ApiPropertyOptional({ description: 'S3 key of the event flyer' })
-  @Allow()
+  @IsOptional()
+  @IsString({ message: 'flyerS3Key must be a string' })
   flyerS3Key?: string;
 }
