@@ -110,6 +110,17 @@ export class HealthController {
 
 ### `CognitoService.getUser()`
 
+### Identifying the caller: use `sub`, not `username`
+
+The pool uses email as the sign-in identifier, so each account's Cognito **username is a generated UUID**, not the email. That UUID is what appears in the access token's `username` claim, and access tokens don't include an `email` claim at all. Comparing `caller.username` to an email will never match.
+
+To connect a request to a database user, use the token's `sub`, which is stored on `User.cognitoSub`:
+
+- **Starting from a token**, call `usersService.resolveCaller(caller)`. It returns the matching `User`, or `null` when auth is disabled, there is no caller, or no user has that sub.
+- **When you already have users loaded** (for example, a site's steward), compare `user.cognitoSub === caller.sub` directly.
+
+`CognitoService.createUser` returns the new account's `sub`. Pass it to `UsersService.create` so the user row is linked from the start. Existing users were linked by the one-time `yarn backfill:cognito-sub` script.
+
 Inject `CognitoService` to extract the same `AccessTokenPayload` decoded token payload the guard attached to `request.user`:
 
 ```typescript
@@ -159,3 +170,9 @@ in that allowlist instead of simply an equality check.
 - The most amazing explanation of authn (OAUTH 2.0) and authz (OIDC) you'll ever watch: https://www.youtube.com/watch?v=996OiexHze0&t=2126s
 - Difference between id and access tokens: https://auth0.com/blog/id-token-access-token-what-is-the-difference/
 - Using AWS to verify JWT: https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html
+
+## Managing users
+`CognitoService` also wraps the Cognito admin APIs: `createUser`, `addUserToGroup`, `removeUserFromGroup`, `disableUser` and `enableUser`.
+- Accounts are created with a verified email and Cognito's invite email suppressed. Site assignment stays in Postgres, not Cognito.
+- The `admin` and `steward` roles map to the `admins` and `stewards` groups in the user pool. The mapping lives in `COGNITO_GROUPS` in `cognito.types.ts`.
+- A duplicate email gives a 409, an unknown email a 404, and any other AWS failure a 500.
