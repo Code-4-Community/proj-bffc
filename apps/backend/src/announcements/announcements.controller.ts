@@ -1,20 +1,42 @@
-import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Request } from 'express';
 
 import { Public } from '../aws/cognito/cognito.decorator';
+import { CognitoService } from '../aws/cognito/cognito.service';
+import { Roles } from '../aws/cognito/roles.decorator';
+import { RolesGuard } from '../aws/cognito/roles.guard';
+import { UserType } from '../entities/user.entity';
 import { AnnouncementsService } from './announcements.service';
 import { AnnouncementResponseDto } from './dto/announcement-response.dto';
+import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 
 @ApiTags('Announcements')
 @Controller('announcement')
 export class AnnouncementsController {
-  constructor(private readonly announcementsService: AnnouncementsService) {}
+  constructor(
+    private readonly announcementsService: AnnouncementsService,
+    private readonly cognitoService: CognitoService,
+  ) {}
 
   /**
    * Public site-page list of steward announcements for one site.
@@ -39,5 +61,48 @@ export class AnnouncementsController {
     @Param('site_id', ParseUUIDPipe) siteId: string,
   ): Promise<AnnouncementResponseDto[]> {
     return this.announcementsService.findAllBySiteId(siteId);
+  }
+
+  /**
+   * Steward or admin: edit an announcement in place.
+   */
+  @Patch(':id')
+  @Roles(UserType.ADMIN, UserType.STEWARD)
+  @UseGuards(RolesGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update an announcement',
+    description:
+      'Steward or admin only. Partially updates an announcement; omitted ' +
+      'fields are unchanged. Stewards may only edit announcements on their ' +
+      'own site; admins may edit any.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Announcement UUID',
+    type: 'string',
+    format: 'uuid',
+  })
+  @ApiOkResponse({ type: AnnouncementResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Malformed ID, empty body, or an invalid field value',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token' })
+  @ApiForbiddenResponse({
+    description:
+      'Caller is not a steward or admin, or is a steward editing an ' +
+      'announcement on a site they do not steward',
+  })
+  @ApiNotFoundResponse({ description: 'Announcement not found' })
+  updateAnnouncement(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateAnnouncementDto,
+    @Req() req: Request,
+  ): Promise<AnnouncementResponseDto> {
+    return this.announcementsService.update(
+      id,
+      body,
+      this.cognitoService.getUser(req),
+    );
   }
 }
