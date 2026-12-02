@@ -1,15 +1,26 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import {
+  AccessTokenPayload,
+  COGNITO_GROUPS,
+} from '../aws/cognito/cognito.types';
 import { RecurringEvent } from '../entities/recurring-event.entity';
 import { Site } from '../entities/site.entity';
+import { UserType } from '../entities/user.entity';
+import { CreateRecurringEventDto } from './dto/create-recurring-event.dto';
 import {
   RecurringEventQueryDto,
   SortOrder,
 } from './dto/recurring-event-query.dto';
 import {
   PaginatedRecurringEventsDto,
+  RecurringEventDetailDto,
   RecurringEventResponseDto,
 } from './dto/recurring-event-response.dto';
 
@@ -54,6 +65,83 @@ export class RecurringEventService {
       page,
       limit,
     };
+  }
+
+  /**
+   * Creates a recurring event series for an existing site.
+   *
+   * @param caller - The verified token payload, or `null` when auth is disabled.
+   * @throws {NotFoundException} If `dto.site_id` does not match a site.
+   * @throws {ForbiddenException} If a steward targets a site they do not steward.
+   */
+  async createRecurringEvent(
+    dto: CreateRecurringEventDto,
+    caller: AccessTokenPayload | null,
+  ): Promise<RecurringEventDetailDto> {
+    const site = await this.siteRepo.findOne({
+      where: { id: dto.site_id },
+      relations: { steward: true },
+    });
+    if (!site) {
+      throw new NotFoundException(`Site ${dto.site_id} not found`);
+    }
+
+    this.assertCanManageSite(caller, site);
+
+    const created = this.recurringEventRepo.create({
+      site,
+      name: dto.name,
+      description: dto.description,
+      place: dto.place,
+      startDate: dto.startDate,
+      startTime: dto.startTime,
+      endTime: dto.endTime,
+      frequency: dto.frequency,
+      endDate: dto.endDate,
+      flyerS3Key: dto.flyerS3Key,
+    });
+    const saved = await this.recurringEventRepo.save(created);
+    return this.mapToDetailDto(saved);
+  }
+
+  /**
+   * Admins may manage any site. Stewards may only manage sites they steward,
+   * matched by comparing the site steward's cognitoSub to the token's sub.
+   * When auth is disabled there is no caller, so no check runs.
+   */
+  private assertCanManageSite(
+    caller: AccessTokenPayload | null,
+    site: Site,
+  ): void {
+    if (!caller) {
+      return;
+    }
+    const groups = caller['cognito:groups'] ?? [];
+    if (groups.includes(COGNITO_GROUPS[UserType.ADMIN])) {
+      return;
+    }
+    if (!caller.sub || site.steward?.cognitoSub !== caller.sub) {
+      throw new ForbiddenException(
+        'Stewards can only create recurring events for their own site',
+      );
+    }
+  }
+
+  private mapToDetailDto(event: RecurringEvent): RecurringEventDetailDto {
+    const dto: RecurringEventDetailDto = {
+      ...this.mapToDto(event),
+      frequency: event.frequency,
+    };
+    if (event.endTime) {
+      dto.endTime = normalizeTime(event.endTime);
+    }
+    if (event.endDate) {
+      dto.endDate = normalizeDate(event.endDate);
+    }
+    if (event.flyerS3Key) {
+      dto.flyerS3Key = event.flyerS3Key;
+    }
+    return dto;
   }
 
   private mapToDto(event: RecurringEvent): RecurringEventResponseDto {

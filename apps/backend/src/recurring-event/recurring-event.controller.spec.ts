@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 
 import { IS_PUBLIC_KEY } from '../aws/cognito/cognito.decorator';
+import { CognitoService } from '../aws/cognito/cognito.service';
 import { RecurringEventController } from './recurring-event.controller';
 import { RecurringEventService } from './recurring-event.service';
 import { PaginatedRecurringEventsDto } from './dto/recurring-event-response.dto';
@@ -34,7 +35,10 @@ describe('RecurringEventController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [RecurringEventController],
-      providers: [{ provide: RecurringEventService, useValue: mockService }],
+      providers: [
+        { provide: RecurringEventService, useValue: mockService },
+        { provide: CognitoService, useValue: { getUser: jest.fn() } },
+      ],
     }).compile();
 
     controller = module.get(RecurringEventController);
