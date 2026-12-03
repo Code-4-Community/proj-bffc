@@ -365,7 +365,8 @@ async function seed() {
       originalDate: '2026-12-05',
       cancelled: false,
       reason: 'Moved to the afternoon for warmer weather',
-      newStartTime: '2026-12-05T13:00:00-05:00',
+      newDate: '2026-12-05',
+      newStartTime: '13:00:00',
       newDuration: 90,
     }),
   ]);
