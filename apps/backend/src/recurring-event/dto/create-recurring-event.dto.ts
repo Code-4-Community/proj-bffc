@@ -18,16 +18,25 @@ import {
   TIME_PATTERN,
 } from '../../events/dto/create-admin-event.dto';
 
-function pad2(n: number): string {
-  return String(n).padStart(2, '0');
-}
+// All sites are in Boston, so "today" is Boston's date regardless of the
+// server's time zone. America/New_York handles the EST/EDT switch.
+const BOSTON_TIME_ZONE = 'America/New_York';
 
-// Server-local today as YYYY-MM-DD, so it compares correctly as a string
+const bostonDateFormat = new Intl.DateTimeFormat('en-US', {
+  timeZone: BOSTON_TIME_ZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+// Today in Boston as YYYY-MM-DD, so it compares correctly as a string
 function today(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(
-    now.getDate(),
-  )}`;
+  const parts = Object.fromEntries(
+    bostonDateFormat
+      .formatToParts(new Date())
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 /** The decorated date (YYYY-MM-DD) must be today or later. */

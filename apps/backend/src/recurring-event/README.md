@@ -42,7 +42,7 @@ Stewards and admins define a regular activity (a weekly workday, a monthly volun
 | `endDate`     | Last date the series can occur, `YYYY-MM-DD`; not in the past, and on or after `startDate` |
 | `flyerS3Key`  | Optional                                                                                   |
 
-"In the past" is judged against the server's local date.
+"In the past" is judged against today's date in Boston (`America/New_York`), whatever time zone the server runs in.
 
 **Responses:**
 

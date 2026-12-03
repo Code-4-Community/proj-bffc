@@ -4,12 +4,15 @@ import { validate } from 'class-validator';
 import { RecurrenceFrequency } from '../../entities/recurring-event.entity';
 import { CreateRecurringEventDto } from './create-recurring-event.dto';
 
-// Dates relative to today so the suite does not expire as time passes
+// Dates relative to Boston's today (what the DTO checks against), so the suite
+// does not expire as time passes or flake on a UTC machine near midnight.
 function isoDaysFromToday(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const bostonToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York',
+  }).format(new Date()); // en-CA formats as YYYY-MM-DD
+  const d = new Date(`${bostonToday}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 
 const valid = {
@@ -98,6 +101,44 @@ describe('CreateRecurringEventDto', () => {
         endDate: isoDaysFromToday(0),
       }),
     ).toEqual([]);
+  });
+
+  // Pinned clocks where Boston and UTC disagree on the date
+  describe('"today" is the Boston date, not the server date', () => {
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const pastCheck = (endDate: string) =>
+      // startDate well before every endDate below, so only the past check fires
+      messages({ ...valid, startDate: '2026-01-01', endDate });
+
+    it('still allows today when UTC has already rolled over (10pm EST)', async () => {
+      // 2026-12-03 03:00 UTC = 2026-12-02 22:00 in Boston (EST, UTC-5)
+      jest.useFakeTimers({ now: new Date('2026-12-03T03:00:00Z') });
+
+      expect(await pastCheck('2026-12-02')).toEqual([]);
+      expect(await pastCheck('2026-12-01')).toContain(
+        'endDate must not be in the past',
+      );
+    });
+
+    it('rejects yesterday once Boston has rolled over during EDT', async () => {
+      // 2026-07-15 04:30 UTC = 2026-07-15 00:30 in Boston (EDT, UTC-4)
+      jest.useFakeTimers({ now: new Date('2026-07-15T04:30:00Z') });
+
+      expect(await pastCheck('2026-07-14')).toContain(
+        'endDate must not be in the past',
+      );
+      expect(await pastCheck('2026-07-15')).toEqual([]);
+    });
+
+    it('treats 11:30pm EDT as still the same Boston day', async () => {
+      // 2026-07-15 03:30 UTC = 2026-07-14 23:30 in Boston (EDT)
+      jest.useFakeTimers({ now: new Date('2026-07-15T03:30:00Z') });
+
+      expect(await pastCheck('2026-07-14')).toEqual([]);
+    });
   });
 
   it('rejects an end date before the start date', async () => {
