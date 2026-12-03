@@ -26,7 +26,7 @@ export class PartnerOrgsService {
     }
 
     const partnerOrgs = await this.partnerOrgRepo.find({
-      where: { site: { id: siteId } },
+      where: { sites: { id: siteId } },
       order: { name: 'ASC' },
     });
 

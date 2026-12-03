@@ -9,7 +9,7 @@ import { PartnerOrgsService } from './partner-orgs.service';
 const SITE_ID = '1a3cc442-d41f-421d-af8e-311781e6c033';
 
 function partnerOrg(id: string, name: string): PartnerOrg {
-  return { id, name, site: { id: SITE_ID } as Site } as PartnerOrg;
+  return { id, name, sites: [{ id: SITE_ID } as Site] } as PartnerOrg;
 }
 
 describe('PartnerOrgsService', () => {
@@ -53,7 +53,7 @@ describe('PartnerOrgsService', () => {
       await service.findAllBySiteId(SITE_ID);
 
       expect(partnerOrgRepo.find).toHaveBeenCalledWith({
-        where: { site: { id: SITE_ID } },
+        where: { sites: { id: SITE_ID } },
         order: { name: 'ASC' },
       });
     });

@@ -17,6 +17,6 @@ Each element (`PartnerOrgDto`, shared with `GET /api/site/{id}`):
 | `id`   | Partner org UUID         |
 | `name` | Organization name        |
 
-Partner orgs are linked to a site via the `partner_orgs.site_id` foreign key (one site → many orgs).
+Partner orgs are linked to sites through the `site_partners` join table (many-to-many: a site can have many partner orgs, and an org can partner with many sites).
 
 Swagger: tag **Partner Orgs**. Enable with `SWAGGER_ENABLED=true` and open `/api`.
