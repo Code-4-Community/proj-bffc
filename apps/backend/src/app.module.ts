@@ -11,6 +11,7 @@ import { SitesModule } from './sites/sites.module';
 import { EventsModule } from './events/events.module';
 import { MediaModule } from './media/media.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
+import { PartnerOrgsModule } from './partner-orgs/partner-orgs.module';
 import { RecurringEventModule } from './recurring-event/recurring-event.module';
 import { PlantsModule } from './plants/plants.module';
 
@@ -30,6 +31,7 @@ import { PlantsModule } from './plants/plants.module';
     SitesModule,
     EventsModule,
     AnnouncementsModule,
+    PartnerOrgsModule,
     MediaModule,
     RecurringEventModule,
     PlantsModule,
