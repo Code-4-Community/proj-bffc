@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -31,6 +32,7 @@ import { AnnouncementsService } from './announcements.service';
 import { AnnouncementResponseDto } from './dto/announcement-response.dto';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { CreatedAnnouncementResponseDto } from './dto/created-announcement-response.dto';
+import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 
 @ApiTags('Announcements')
 @Controller('announcement')
@@ -98,5 +100,48 @@ export class AnnouncementsController {
     @Param('site_id', ParseUUIDPipe) siteId: string,
   ): Promise<AnnouncementResponseDto[]> {
     return this.announcementsService.findAllBySiteId(siteId);
+  }
+
+  /**
+   * Steward or admin: edit an announcement in place.
+   */
+  @Patch(':id')
+  @Roles(UserType.ADMIN, UserType.STEWARD)
+  @UseGuards(RolesGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Update an announcement',
+    description:
+      'Steward or admin only. Partially updates an announcement; omitted ' +
+      'fields are unchanged. Stewards may only edit announcements on their ' +
+      'own site; admins may edit any.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'Announcement UUID',
+    type: 'string',
+    format: 'uuid',
+  })
+  @ApiOkResponse({ type: AnnouncementResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Malformed ID, empty body, or an invalid field value',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token' })
+  @ApiForbiddenResponse({
+    description:
+      'Caller is not a steward or admin, or is a steward editing an ' +
+      'announcement on a site they do not steward',
+  })
+  @ApiNotFoundResponse({ description: 'Announcement not found' })
+  updateAnnouncement(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: UpdateAnnouncementDto,
+    @Req() req: Request,
+  ): Promise<AnnouncementResponseDto> {
+    return this.announcementsService.update(
+      id,
+      body,
+      this.cognitoService.getUser(req),
+    );
   }
 }

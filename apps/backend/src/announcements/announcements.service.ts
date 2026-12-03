@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -6,16 +7,17 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
-import { Announcement } from '../entities/announcement.entity';
-import { Site } from '../entities/site.entity';
-import { User, UserType } from '../entities/user.entity';
 import {
   AccessTokenPayload,
   COGNITO_GROUPS,
 } from '../aws/cognito/cognito.types';
+import { Announcement } from '../entities/announcement.entity';
+import { Site } from '../entities/site.entity';
+import { User, UserType } from '../entities/user.entity';
 import { AnnouncementResponseDto } from './dto/announcement-response.dto';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { CreatedAnnouncementResponseDto } from './dto/created-announcement-response.dto';
+import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 
 @Injectable()
 export class AnnouncementsService {
@@ -99,6 +101,58 @@ export class AnnouncementsService {
       }),
     );
     return this.mapToCreatedDto(saved);
+  }
+
+  /**
+   * Partially updates an announcement. Only fields present in `dto` change.
+   * Admins may edit any announcement; stewards only those on sites they steward.
+   *
+   * @param caller - The verified token payload, or `null` when auth is disabled.
+   * @throws {BadRequestException} If `dto` contains no fields to update.
+   * @throws {NotFoundException} If `id` does not match an announcement.
+   * @throws {ForbiddenException} If a steward edits an announcement on a site
+   *   they do not steward.
+   */
+  async update(
+    id: string,
+    dto: UpdateAnnouncementDto,
+    caller: AccessTokenPayload | null,
+  ): Promise<AnnouncementResponseDto> {
+    if (dto.content === undefined && dto.date === undefined) {
+      throw new BadRequestException(
+        'Request body must include at least one of: content, date',
+      );
+    }
+
+    const announcement = await this.announcementRepo.findOne({
+      where: { id },
+      relations: { site: { steward: true }, steward: true },
+    });
+    if (!announcement) {
+      throw new NotFoundException(`Announcement with ID ${id} not found`);
+    }
+
+    // Mirrors plants: ownership is only enforced when auth is on.
+    if (caller) {
+      const groups = caller['cognito:groups'] ?? [];
+      const isAdmin = groups.includes(COGNITO_GROUPS[UserType.ADMIN]);
+      if (!isAdmin && announcement.site.steward?.cognitoSub !== caller.sub) {
+        throw new ForbiddenException(
+          'Stewards can only edit announcements on their own site',
+        );
+      }
+    }
+
+    if (dto.content !== undefined) {
+      announcement.info = dto.content.trim();
+    }
+    if (dto.date !== undefined) {
+      announcement.date = dto.date;
+    }
+
+    // save() diffs against the loaded entity, so only changed columns are updated
+    const saved = await this.announcementRepo.save(announcement);
+    return this.mapToDto(saved);
   }
 
   private mapToDto(announcement: Announcement): AnnouncementResponseDto {
