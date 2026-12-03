@@ -5,12 +5,14 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -28,6 +30,8 @@ import { RolesGuard } from '../aws/cognito/roles.guard';
 import { UserType } from '../entities/user.entity';
 import { AnnouncementsService } from './announcements.service';
 import { AnnouncementResponseDto } from './dto/announcement-response.dto';
+import { CreateAnnouncementDto } from './dto/create-announcement.dto';
+import { CreatedAnnouncementResponseDto } from './dto/created-announcement-response.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 
 @ApiTags('Announcements')
@@ -37,6 +41,41 @@ export class AnnouncementsController {
     private readonly announcementsService: AnnouncementsService,
     private readonly cognitoService: CognitoService,
   ) {}
+
+  /**
+   * Steward or admin: publish an announcement to a site page.
+   */
+  @Post()
+  @Roles(UserType.ADMIN, UserType.STEWARD)
+  @UseGuards(RolesGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Publish an announcement',
+    description:
+      'Steward or admin only. Posts an announcement to a site, dated today ' +
+      'and authored by the caller. Stewards may only post to their own site; ' +
+      'admins may post to any site.',
+  })
+  @ApiCreatedResponse({ type: CreatedAnnouncementResponseDto })
+  @ApiBadRequestResponse({
+    description: 'Missing, empty, or too-long body, or a malformed site ID',
+  })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid bearer token' })
+  @ApiForbiddenResponse({
+    description:
+      'Caller is not a steward or admin, has no linked user account, ' +
+      'or is a steward posting to a site they do not steward',
+  })
+  @ApiNotFoundResponse({ description: 'Site not found' })
+  createAnnouncement(
+    @Body() body: CreateAnnouncementDto,
+    @Req() req: Request,
+  ): Promise<CreatedAnnouncementResponseDto> {
+    return this.announcementsService.create(
+      body,
+      this.cognitoService.getUser(req),
+    );
+  }
 
   /**
    * Public site-page list of steward announcements for one site.

@@ -20,6 +20,8 @@ import { UserType } from '../entities/user.entity';
 import { AnnouncementsController } from './announcements.controller';
 import { AnnouncementsService } from './announcements.service';
 import { AnnouncementResponseDto } from './dto/announcement-response.dto';
+import { CreateAnnouncementDto } from './dto/create-announcement.dto';
+import { CreatedAnnouncementResponseDto } from './dto/created-announcement-response.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 
 // jwks-rsa pulls in an ESM-only dependency; the 401 test never fetches keys.
@@ -27,7 +29,11 @@ jest.mock('jwks-rsa', () => jest.fn(() => ({ getSigningKey: jest.fn() })));
 
 describe('AnnouncementsController', () => {
   let controller: AnnouncementsController;
-  let mockService: { findAllBySiteId: jest.Mock; update: jest.Mock };
+  let mockService: {
+    findAllBySiteId: jest.Mock;
+    create: jest.Mock;
+    update: jest.Mock;
+  };
   let mockCognito: { getUser: jest.Mock };
 
   const siteId = '1a3cc442-d41f-421d-af8e-311781e6c033';
@@ -41,7 +47,11 @@ describe('AnnouncementsController', () => {
   ];
 
   beforeEach(async () => {
-    mockService = { findAllBySiteId: jest.fn(), update: jest.fn() };
+    mockService = {
+      findAllBySiteId: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    };
     mockCognito = { getUser: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -94,6 +104,44 @@ describe('AnnouncementsController', () => {
     });
   });
 
+  describe('createAnnouncement', () => {
+    const dto: CreateAnnouncementDto = {
+      siteId,
+      body: 'Volunteer workday this Saturday at 10am.',
+    };
+    const created: CreatedAnnouncementResponseDto = {
+      id: 'new-ann-id',
+      siteId,
+      body: 'Volunteer workday this Saturday at 10am.',
+      createdAt: '2026-11-28',
+      authorId: 'steward-id',
+    };
+
+    it('passes the body and the caller from the request to the service', async () => {
+      const caller = { sub: 'steward-sub', 'cognito:groups': ['stewards'] };
+      const req = { user: caller } as unknown as Request;
+      mockCognito.getUser.mockReturnValue(caller);
+      mockService.create.mockResolvedValue(created);
+
+      const result = await controller.createAnnouncement(dto, req);
+
+      expect(mockCognito.getUser).toHaveBeenCalledWith(req);
+      expect(mockService.create).toHaveBeenCalledWith(dto, caller);
+      expect(result).toEqual(created);
+    });
+
+    it('propagates errors from the service', async () => {
+      mockCognito.getUser.mockReturnValue(null);
+      mockService.create.mockRejectedValue(
+        new NotFoundException('Site not found'),
+      );
+
+      await expect(
+        controller.createAnnouncement(dto, {} as Request),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+
   describe('updateAnnouncement', () => {
     const annId = '7b2e9f4a-1c3d-4e5f-8a9b-0c1d2e3f4a5b';
     const dto: UpdateAnnouncementDto = { content: 'Workday moved to Sunday.' };
@@ -133,12 +181,13 @@ describe('AnnouncementsController', () => {
     });
   });
 
-  describe('updateAnnouncement authorization', () => {
+  // Runs the real guards against each protected route's own metadata.
+  describe.each([
+    ['createAnnouncement', AnnouncementsController.prototype.createAnnouncement],
+    ['updateAnnouncement', AnnouncementsController.prototype.updateAnnouncement],
+  ])('%s authorization', (_name, handler) => {
     const originalAuthDisabled = process.env.AUTH_DISABLED;
-    const handler = AnnouncementsController.prototype.updateAnnouncement;
 
-    // Points the guards at the real handler, so these tests read the
-    // actual @Roles metadata on the route.
     const contextFor = (request: object): ExecutionContext =>
       ({
         getHandler: () => handler,
@@ -159,7 +208,7 @@ describe('AnnouncementsController', () => {
       }
     });
 
-    it('is restricted to stewards and admins with RolesGuard', () => {
+    it('is restricted to stewards and admins with RolesGuard, not public', () => {
       expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([
         UserType.ADMIN,
         UserType.STEWARD,
@@ -185,6 +234,14 @@ describe('AnnouncementsController', () => {
         guard.canActivate(
           contextFor({ user: { 'cognito:groups': ['volunteers'] } }),
         ),
+      ).toThrow(ForbiddenException);
+    });
+
+    it('returns 403 for a user with no groups', () => {
+      const guard = new RolesGuard(new Reflector());
+
+      expect(() =>
+        guard.canActivate(contextFor({ user: { sub: 'sub-1' } })),
       ).toThrow(ForbiddenException);
     });
 
