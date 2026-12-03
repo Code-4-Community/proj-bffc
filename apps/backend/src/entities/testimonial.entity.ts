@@ -28,7 +28,7 @@ export class Testimonial {
   @Column({ type: 'text' })
   answer!: string;
 
-  @CreateDateColumn({ name: 'created_at' })
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
   @Column({ nullable: true })

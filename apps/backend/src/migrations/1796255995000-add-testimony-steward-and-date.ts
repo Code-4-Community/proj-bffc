@@ -1,14 +1,14 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddStewardAndDateToTestimonials1729000000000
+export class AddTestimonyStewardAndDate1796255995000
   implements MigrationInterface
 {
-  name = 'AddStewardAndDateToTestimonials1729000000000';
+  name = 'AddTestimonyStewardAndDate1796255995000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`ALTER TABLE "testimonials" ADD "steward_id" uuid`);
     await queryRunner.query(
-      `ALTER TABLE "testimonials" ADD "created_at" TIMESTAMP NOT NULL DEFAULT now()`,
+      `ALTER TABLE "testimonials" ADD "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()`,
     );
     await queryRunner.query(
       `ALTER TABLE "testimonials" ADD CONSTRAINT "FK_testimonials_steward_id" FOREIGN KEY ("steward_id") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE NO ACTION`,
