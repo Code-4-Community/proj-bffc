@@ -8,6 +8,7 @@ import { CognitoModule } from './aws/cognito/cognito.module';
 import { UsersModule } from './users/users.module';
 import { StewardEventsModule } from './steward-events/steward-events.module';
 import { SitesModule } from './sites/sites.module';
+import { TestimonyModule } from './testimony/testimony.module';
 import { EventsModule } from './events/events.module';
 import { MediaModule } from './media/media.module';
 import { AnnouncementsModule } from './announcements/announcements.module';
@@ -29,6 +30,7 @@ import { PlantsModule } from './plants/plants.module';
     UsersModule,
     StewardEventsModule,
     SitesModule,
+    TestimonyModule,
     EventsModule,
     AnnouncementsModule,
     PartnerOrgsModule,
