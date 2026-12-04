@@ -14,6 +14,7 @@ import { AnnouncementsModule } from './announcements/announcements.module';
 import { PartnerOrgsModule } from './partner-orgs/partner-orgs.module';
 import { RecurringEventModule } from './recurring-event/recurring-event.module';
 import { PlantsModule } from './plants/plants.module';
+import { AWSS3Module } from './aws/s3/aws-s3.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { PlantsModule } from './plants/plants.module';
       migrationsRun: false,
     }),
     CognitoModule,
+    AWSS3Module,
     UsersModule,
     StewardEventsModule,
     SitesModule,

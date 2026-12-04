@@ -5,6 +5,8 @@ import { MediaService } from './media.service';
 import { Site } from '../entities/site.entity';
 import { Image } from '../entities/image.entity';
 import { Video } from '../entities/video.entity';
+import { AWSS3Service } from '../aws/s3/aws-s3.service';
+import { UsersService } from '../users/users.service';
 import { MediaType } from './dto/media-query.dto';
 
 describe('MediaService', () => {
@@ -94,6 +96,14 @@ describe('MediaService', () => {
         { provide: getRepositoryToken(Site), useValue: siteRepo },
         { provide: getRepositoryToken(Image), useValue: imageRepo },
         { provide: getRepositoryToken(Video), useValue: videoRepo },
+        {
+          provide: UsersService,
+          useValue: { resolveCaller: jest.fn() },
+        },
+        {
+          provide: AWSS3Service,
+          useValue: { putObject: jest.fn(), deleteObject: jest.fn() },
+        },
       ],
     }).compile();
 
