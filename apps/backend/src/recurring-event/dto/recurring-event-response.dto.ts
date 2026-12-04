@@ -1,4 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+import { RecurrenceFrequency } from '../../entities/recurring-event.entity';
 
 export class RecurringEventSiteDto {
   @ApiProperty({ format: 'uuid' })
@@ -38,6 +40,33 @@ export class RecurringEventResponseDto {
 
   @ApiProperty({ description: 'Meeting location or place' })
   place!: string;
+}
+
+/**
+ * Recurring event returned by `POST /recurringEvent`: the list fields plus the
+ * end time, flyer and recurrence rule.
+ */
+export class RecurringEventDetailDto extends RecurringEventResponseDto {
+  @ApiPropertyOptional({
+    description: 'Event end time (HH:MM:SS)',
+    example: '12:00:00',
+  })
+  endTime?: string;
+
+  @ApiProperty({
+    description: 'How often the event repeats',
+    enum: RecurrenceFrequency,
+  })
+  frequency!: RecurrenceFrequency;
+
+  @ApiPropertyOptional({
+    description: 'Last date the series can occur on (YYYY-MM-DD)',
+    example: '2027-05-29',
+  })
+  endDate?: string;
+
+  @ApiPropertyOptional({ description: 'S3 key of the event flyer' })
+  flyerS3Key?: string;
 }
 
 /**
